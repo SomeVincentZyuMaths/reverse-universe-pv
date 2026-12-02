@@ -29,7 +29,7 @@ node scripts/render.mjs v2 film
 
 `setup` 从[网易云音乐](https://music.163.com/song?id=502455386)获取指定录音及三轨 LRC，由切分和毫秒数据重建 `pv/cues.json`，再按清单下载字体。已有素材只校验，不重复下载；已有文件或上游内容的 SHA-256 不符时会报出文件名和两个哈希。网络不可用时，也可以将相同版本的素材放在清单指定的位置，再运行 `setup`。素材、工具和 Pillow 就绪后可离线渲染。改卡点的方法见[时间轴说明](docs/timing.md)。
 
-在根目录运行 `node scripts/verify-exports.mjs export`，可将本地三件 v2 成品与发布附件的 SHA-256 比较。加 `--reference DIR` 可指定原版 `export/` 或下载的 Release 附件目录；对于哈希不一致的 MP4，脚本会另比 AAC 压缩数据、分辨率、帧数及全部解码画面的 PSNR。即使差异很小，文件哈希不同仍报告为不一致。
+在根目录运行 `node scripts/verify-exports.mjs export`，可将本地三件 v2 成品与发布附件的 SHA-256 比较。加 `--reference DIR` 可指定原版 `export/` 或下载的 Release 附件目录；对于哈希不一致的 MP4，脚本会另比 AAC 压缩数据、分辨率、帧数及全部解码画面的 PSNR。[公开克隆实测](docs/reproducibility.md)：封面逐字节一致，两份视频音轨完全一致，重渲染画面存在细微像素差异；Release 保留制作时的原件。
 
 | 路径 | 内容 |
 | --- | --- |
