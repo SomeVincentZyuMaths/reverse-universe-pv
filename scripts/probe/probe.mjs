@@ -158,6 +158,8 @@ export function buildReport({ media, sources, generatedAt = new Date().toISOStri
     '', '## 结果与后续路线', '',
     '这次检查只能证明本地文件的媒体参数，以及所列插件源码中存在何种请求/播放路径；它不证明特定歌曲在某个账号下可用，也不代表会员播放链接允许导出或再次投稿。',
     '',
+    '针对《リバースユニバース》逐平台请求实际播放流并用 FFprobe 检查的实时结果，见 [`docs/live-audio-probe.md`](live-audio-probe.md)。该补充报告限定于本曲公开可见候选，不代表平台全部曲库。',
+    '',
     '优先路线是取得确实符合 24-bit / 48-kHz 规格且有权用于投稿的原始音源，再以 FFprobe 复核并让渲染流程接受外部音频。Kugou 的 `hires` 与 Bilibili 的 FLAC 分支是源码中的候选入口，但接口返回播放流且未返回足够的位深/采样率证据。网易云 `original` 也必须以实际文件参数判断。',
     '',
     '杜比路线需要合法的 Atmos 母带或原始分轨，由合格的空间混音流程制作并输出 E-AC-3 JOC；单声道源/立体声 MP3 转码、升采样或伪造声道数不能生成真实 Atmos。当前扫描的插件没有 Dolby Atmos 制作或导出能力。',
