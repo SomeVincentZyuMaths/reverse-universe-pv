@@ -10,6 +10,20 @@
 | [副歌预览](https://github.com/SomeVincentZyuMaths/reverse-universe-pv/releases/download/v2.0.0/reverse-universe-v2-preview.mp4) | 1280×720 · 60 fps · 27.35 秒（原曲 00:42.45–01:09.80） |
 | [独立封面](https://github.com/SomeVincentZyuMaths/reverse-universe-pv/releases/download/v2.0.0/reverse-universe-v2-cover.jpg) | 1920×1080 · JPEG |
 
+## 封面与 B 站投稿
+
+| v1 封面 | v1 正片首帧 | v2 中文封面 |
+| --- | --- | --- |
+| ![v1 独立中文封面](docs/images/covers/v1-cover.jpg) | ![v1 正片首帧](docs/images/covers/v1-player-frame.png) | ![v2 独立中文封面](docs/images/covers/v2-cover-zh.jpg) |
+
+### v2 English cover
+
+![English cover for the Miku-themed v2 PV](docs/images/covers/v2-cover-en.jpg)
+
+[![Bilibili 视频：BV1Mi1CzqE6L](https://img.shields.io/badge/Bilibili-观看视频-00A1D6?logo=bilibili&logoColor=white)](https://www.bilibili.com/video/BV1Mi1CzqE6L)
+
+![Bilibili 播放页面截图](docs/images/covers/bilibili-v2-page.png)
+
 v2 从 Miku 的公式服取青绿、银白、炭黑三色，把黑粉发饰、领带、袖套和「01」做成立体道具。00:46 起两枚发饰跟着词首翻面，镜头穿框；右上双天线旁的波形直接读取原曲音频。封面有独立排版。
 
 ## 在 Windows 上复现
