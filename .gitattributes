@@ -16,4 +16,4 @@
 *.[mM][aA][rR][kK][dD][oO][wW][nN] text eol=lf linguist-language=Markdown linguist-detectable -linguist-documentation -linguist-vendored -linguist-generated
 
 # SubRip is a native GitHub Linguist data language; include the subtitle assets in language statistics.
-*.[sS][rR][tT] text eol=crlf linguist-detectable
+*.[sS][rR][tT] text eol=crlf linguist-language=SubRip-Text linguist-detectable
