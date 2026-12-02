@@ -1,0 +1,74 @@
+[
+  {
+    "file": "BarlowCondensed-Black.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/barlowcondensed/BarlowCondensed-Black.ttf",
+    "bytes": 110828,
+    "sha256": "e74b750df582c608f35db467b711b2b60d2217618e85e60b72b42dfd00446cab"
+  },
+  {
+    "file": "barlowcondensed-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/barlowcondensed/OFL.txt",
+    "bytes": 4377,
+    "sha256": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f"
+  },
+  {
+    "file": "delagothicone-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/delagothicone/OFL.txt",
+    "bytes": 4392,
+    "sha256": "c0014792d4f4abc0508c295b277f2b17ae44465c8dc88d12af9cea48279b5fda"
+  },
+  {
+    "file": "DelaGothicOne-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/delagothicone/DelaGothicOne-Regular.ttf",
+    "bytes": 2508848,
+    "sha256": "4ff87a0965f1b0505e5a2c58424bc6ad3cff27e56a82f21c2fc9d6b0e3857ee2"
+  },
+  {
+    "file": "notosanssc-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/notosanssc/OFL.txt",
+    "bytes": 4388,
+    "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+  },
+  {
+    "file": "NotoSansSC-Variable.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+    "bytes": 17772300,
+    "sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da"
+  },
+  {
+    "file": "ShipporiMinchoB1-ExtraBold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/shipporiminchob1/ShipporiMinchoB1-ExtraBold.ttf",
+    "bytes": 15088060,
+    "sha256": "bee99a242f32128e8d6a4acff2b3f1742cd42ea90748758e6e10456871887e76"
+  },
+  {
+    "file": "shipporiminchob1-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/shipporiminchob1/OFL.txt",
+    "bytes": 4399,
+    "sha256": "41fba056279be5f45ff9a99e44b7b53897b42732f5806d8e666e0ab49ac6bd38"
+  },
+  {
+    "file": "spacegrotesk-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/spacegrotesk/OFL.txt",
+    "bytes": 4495,
+    "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72"
+  },
+  {
+    "file": "SpaceGrotesk-Variable.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf",
+    "bytes": 136676,
+    "sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72"
+  },
+  {
+    "file": "ZenKakuGothicNew-Bold.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/zenkakugothicnew/ZenKakuGothicNew-Bold.ttf",
+    "bytes": 2314424,
+    "sha256": "0081cedabc4921982fcd061f845a005664ac7fb642af2dd34b4007bc63ccd235"
+  },
+  {
+    "file": "zenkakugothicnew-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/zenkakugothicnew/OFL.txt",
+    "bytes": 4401,
+    "sha256": "0fac78a235c98d640cb06332eb5362c211d86fa03c011df438c35005d22ad2c7"
+  }
+]

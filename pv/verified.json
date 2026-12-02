@@ -1,0 +1,59 @@
+{
+  "video": {
+    "index": 0,
+    "codec_name": "h264",
+    "width": 1920,
+    "height": 1080,
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "r_frame_rate": "60/1",
+    "duration": "189.083008",
+    "nb_frames": "11345"
+  },
+  "audio": {
+    "index": 1,
+    "codec_name": "aac",
+    "sample_rate": "44100",
+    "channels": 2,
+    "r_frame_rate": "0/0",
+    "duration": "189.080000",
+    "nb_frames": "8145"
+  },
+  "bytes": 418412361,
+  "song_s": 189.080522,
+  "lyric_lines": 54,
+  "word_groups": 188,
+  "rendered_color_checks": {
+    "romaji": 188,
+    "japanese": 188,
+    "chinese": 188
+  },
+  "minimum_accent_pixels": [
+    29,
+    635,
+    87
+  ],
+  "audio_sync": [
+    {
+      "at_s": 15.2,
+      "lag_ms": 0.0,
+      "correlation": 0.99964
+    },
+    {
+      "at_s": 46.2,
+      "lag_ms": 0.0,
+      "correlation": 0.99907
+    },
+    {
+      "at_s": 112.1,
+      "lag_ms": 0.0,
+      "correlation": 0.99993
+    },
+    {
+      "at_s": 163.1,
+      "lag_ms": 0.0,
+      "correlation": 0.99923
+    }
+  ],
+  "unmatched": []
+}

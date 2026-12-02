@@ -1,0 +1,150 @@
+{
+  "video": {
+    "index": 0,
+    "codec_name": "h264",
+    "width": 1920,
+    "height": 1080,
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "r_frame_rate": "60/1",
+    "duration": "189.083008",
+    "nb_frames": "11345"
+  },
+  "audio": {
+    "index": 1,
+    "codec_name": "aac",
+    "sample_rate": "44100",
+    "channels": 2,
+    "r_frame_rate": "0/0",
+    "duration": "189.080000",
+    "nb_frames": "8145"
+  },
+  "bytes": 224637160,
+  "song_s": 189.080522,
+  "lyric_lines": 54,
+  "word_groups": 188,
+  "rendered_color_checks": {
+    "romaji": 188,
+    "japanese": 188,
+    "chinese": 188
+  },
+  "minimum_accent_pixels": [
+    55,
+    646,
+    121
+  ],
+  "audio_sync": [
+    {
+      "at_s": 15.2,
+      "lag_ms": 0.0,
+      "correlation": 0.99964
+    },
+    {
+      "at_s": 46.2,
+      "lag_ms": 0.0,
+      "correlation": 0.99907
+    },
+    {
+      "at_s": 112.1,
+      "lag_ms": 0.0,
+      "correlation": 0.99993
+    },
+    {
+      "at_s": 163.1,
+      "lag_ms": 0.0,
+      "correlation": 0.99923
+    }
+  ],
+  "han_coverage": {
+    "body": 223,
+    "poster": 223,
+    "song": 223
+  },
+  "selective_translation_spots": [
+    {
+      "line": 17,
+      "group": 1,
+      "inactive_regions": 2,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 17,
+      "group": 2,
+      "inactive_regions": 2,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 17,
+      "group": 3,
+      "inactive_regions": 2,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 18,
+      "group": 3,
+      "inactive_regions": 1,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 22,
+      "group": 1,
+      "inactive_regions": 5,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 22,
+      "group": 3,
+      "inactive_regions": 5,
+      "accent_pixels_in_inactive_interiors": 0
+    },
+    {
+      "line": 54,
+      "group": 2,
+      "inactive_regions": 3,
+      "accent_pixels_in_inactive_interiors": 0
+    }
+  ],
+  "waveform": [
+    {
+      "at_s": 24.0,
+      "samples": 133,
+      "correlation": 0.9773
+    },
+    {
+      "at_s": 32.75,
+      "samples": 133,
+      "correlation": 0.9433
+    },
+    {
+      "at_s": 51.75,
+      "samples": 133,
+      "correlation": 0.9715
+    },
+    {
+      "at_s": 63.4,
+      "samples": 133,
+      "correlation": 0.9772
+    },
+    {
+      "at_s": 70.0,
+      "samples": 133,
+      "correlation": 0.9842
+    },
+    {
+      "at_s": 128.0,
+      "samples": 133,
+      "correlation": 0.9404
+    },
+    {
+      "at_s": 145.0,
+      "samples": 133,
+      "correlation": 0.9662
+    },
+    {
+      "at_s": 161.0,
+      "samples": 133,
+      "correlation": 0.9269
+    }
+  ],
+  "unmatched": []
+}

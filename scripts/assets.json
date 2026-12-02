@@ -1,0 +1,10 @@
+{
+  "id": "502455386",
+  "files": {
+    "music/502455386.mp3": {"bytes": 3026486, "sha256": "4758c8147a3a0546cb867b41ffeddb8b377e9bf5ad5e0245292792eb8142bc59"},
+    "lyric/ja.lrc": {"bytes": 2550, "sha256": "8d1448aed72e81af5fd2f784aa066d449f08bc7f75c1d70f9b0db769fd103ca0"},
+    "lyric/zh.lrc": {"bytes": 2054, "sha256": "e6655b93d498a6e68ba7955646b14bf89a26d6f88572131fc35ac3e77c786773"},
+    "lyric/roma.lrc": {"bytes": 2473, "sha256": "ad5acf54d14e582bb4c7ee9766f4720ffdad8add21241f6235c9036c30958b86"}
+  },
+  "cuesSha256": "c585ee1ab360eaee6c3d9790a6b8434a17b471eca1e34840ea4fda52b88bcc18"
+}
