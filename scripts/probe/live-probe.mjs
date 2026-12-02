@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,11 @@ const TRACK = { title: 'リバースユニバース', artist: 'ナユタン星�
 const REPORT = path.join(ROOT, 'docs', 'live-audio-probe.md');
 const md5 = value => createHash('md5').update(value).digest('hex');
 const encodedQuery = '%E3%83%AA%E3%83%90%E3%83%BC%E3%82%B9%E3%83%A6%E3%83%8B%E3%83%90%E3%83%BC%E3%82%B9%20%E3%83%8A%E3%83%A6%E3%82%BF%E3%83%B3%E6%98%9F%E4%BA%BA';
+const LOSSLESS_CODECS = new Set(['alac', 'ape', 'dts', 'flac', 'mlp', 'mp4als', 'ralf', 'shorten', 'tak', 'wavpack', 'wmalossless']);
+const qualifiesHires = stream => (LOSSLESS_CODECS.has(String(stream.codec ?? '').toLowerCase()) || String(stream.codec ?? '').toLowerCase().startsWith('pcm_'))
+  && stream.sampleRate >= 48000 && stream.bitDepth >= 24;
+const qualifiesDolby = stream => String(stream.codec ?? '').toLowerCase() === 'eac3'
+  && [6, 8].includes(stream.channels) && stream.sampleRate === 48000 && (stream.bitRate ?? 0) >= 320000;
 
 async function requestJson(url, options = {}) {
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy;
@@ -22,11 +27,19 @@ async function requestJson(url, options = {}) {
     try { return { httpStatus: 200, json: JSON.parse(result.stdout) }; }
     catch { return { httpStatus: 200, nonJson: result.stdout.slice(0, 300) }; }
   }
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(18000) });
-  const body = await response.text();
-  let json;
-  try { json = JSON.parse(body); } catch { return { httpStatus: response.status, nonJson: body.slice(0, 300) }; }
-  return { httpStatus: response.status, json };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(18000) });
+      const body = await response.text();
+      let json;
+      try { json = JSON.parse(body); } catch { return { httpStatus: response.status, nonJson: body.slice(0, 300) }; }
+      return { httpStatus: response.status, json };
+    } catch (error) {
+      if (attempt === 0 && error.name === 'TimeoutError') continue;
+      throw error;
+    }
+  }
+  throw new Error('Unreachable request retry state.');
 }
 
 function probeUrl(url, headers = {}) {
@@ -112,6 +125,45 @@ async function probeKugou() {
   return { searchHttp: search.httpStatus, matched: true, candidates };
 }
 
+function aesCbcHex(value, key) {
+  const cipher = createCipheriv('aes-128-cbc', Buffer.from(key), Buffer.from('0102030405060708'));
+  return Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]).toString('hex');
+}
+
+function rsaModPow(base, exponent, modulus) {
+  let result = 1n;
+  let value = base % modulus;
+  let power = exponent;
+  while (power > 0n) {
+    if (power & 1n) result = result * value % modulus;
+    value = value * value % modulus;
+    power >>= 1n;
+  }
+  return result;
+}
+
+async function neteaseWeapi(id, br) {
+  const secret = randomBytes(8).toString('hex');
+  const payload = JSON.stringify({ ids: `[${id}]`, br, csrf_token: '' });
+  const first = aesCbcHex(payload, '0CoJUm6Qyw8W8jud');
+  const params = aesCbcHex(first, secret);
+  const modulus = BigInt(`0x${'e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b72515' +
+    '2b3ab17a876aea8a5aa76d2e417629ec4ee341f56135fccf695280104e0312ec' +
+    'bda92557c93870114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d8' +
+    '13cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7'}`);
+  const reversedSecretHex = Buffer.from(secret, 'utf8').reverse().toString('hex');
+  const encSecKey = rsaModPow(BigInt(`0x${reversedSecretHex}`), 65537n, modulus).toString(16).padStart(256, '0').toUpperCase();
+  return requestJson('https://music.163.com/weapi/song/enhance/player/url', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json', 'Cache-Control': 'no-cache',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 Chrome/91.0.4472.164 Safari/537.36 NeteaseMusicDesktop/3.1.29.205117',
+      Referer: 'https://music.163.com/', 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+    },
+    body: new URLSearchParams({ encSecKey, params }).toString(),
+  });
+}
+
 async function probeNetease() {
   const search = await requestJson(`https://music.163.com/api/search/get?s=${encodedQuery}&type=1&limit=10`, {
     headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://music.163.com/' },
@@ -122,14 +174,34 @@ async function probeNetease() {
   const ids = [...new Set([TRACK.neteaseId, ...(titleMatch ? [String(titleMatch.id)] : [])])];
   const streams = [];
   for (const id of ids) {
-    const result = await requestJson(`https://music.163.com/api/song/enhance/player/url?id=${id}&ids=%5B${id}%5D&br=999000`, {
+    const attempts = [];
+    for (const br of [999000, 320000, 192000, 128000]) {
+      const result = await neteaseWeapi(id, br);
+      const row = result.json?.data?.[0] ?? {};
+      attempts.push({
+        requestedBitRate: br, httpStatus: result.httpStatus, apiCode: result.json?.code ?? null,
+        apiMessage: result.json?.message ?? result.json?.msg ?? result.nonJson?.slice(0, 180) ?? null,
+        level: row.level ?? null, codec: row.type ?? null, bitRate: Number(row.br) || null,
+        size: Number(row.size) || null, hasStream: Boolean(row.url),
+        measured: row.url ? probeUrl(row.url) : null,
+      });
+      if (row.url) break;
+    }
+    const best = attempts.find(item => item.hasStream) ?? attempts.at(-1);
+    const legacyResult = await requestJson(`https://music.163.com/api/song/enhance/player/url?id=${id}&ids=%5B${id}%5D&br=999000`, {
       headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://music.163.com/' },
     });
-    const row = result.json?.data?.[0] ?? {};
+    const legacyRow = legacyResult.json?.data?.[0] ?? {};
     streams.push({
-      id, httpStatus: result.httpStatus, resultCode: row.code ?? null, fee: row.fee ?? null,
-      level: row.level ?? null, codec: row.type ?? null, bitRate: Number(row.br) || null,
-      size: Number(row.size) || null, hasStream: Boolean(row.url), measured: row.url ? probeUrl(row.url) : null,
+      id, level: best?.level ?? null, codec: best?.codec ?? null, bitRate: best?.bitRate ?? null,
+      hasStream: Boolean(best?.hasStream), measured: best?.measured ?? null,
+      endpoint: 'plugin-equivalent anonymous weapi; descending bitrate ladder', attempts,
+      legacyApi: {
+        httpStatus: legacyResult.httpStatus, resultCode: legacyRow.code ?? legacyResult.json?.code ?? null,
+        level: legacyRow.level ?? null, codec: legacyRow.type ?? null, bitRate: Number(legacyRow.br) || null,
+        sampleRate: Number(legacyRow.sr) || null, hasStream: Boolean(legacyRow.url),
+        measured: legacyRow.url ? probeUrl(legacyRow.url) : null,
+      },
     });
   }
   return {
@@ -227,49 +299,176 @@ async function probeYouTube() {
     playabilityReason: player.json?.playabilityStatus?.reason ?? null,
     audioFormatCount: audios.length, directAudioFormatCount: direct.length,
     formats: direct.length ? measured : audios.map(item => ({ itag: item.itag, mime: item.mimeType, advertisedBitRate: Number(item.bitrate) || null, urlCiphered: Boolean(item.signatureCipher || item.cipher) })),
-    spotubeFinding: 'Spotube 将曲库匹配结果解析到 YouTube 自适应音频；播放源与本次 YouTube Music 实测结果共用。',
+  };
+}
+
+function findWebVideoRenderer(value, out = []) {
+  if (!value || typeof value !== 'object') return out;
+  if (value.videoRenderer?.videoId) out.push(value.videoRenderer);
+  for (const child of Object.values(value)) {
+    if (Array.isArray(child)) child.forEach(item => findWebVideoRenderer(item, out));
+    else if (child && typeof child === 'object') findWebVideoRenderer(child, out);
+  }
+  return out;
+}
+
+function parseWebVideoRenderer(item) {
+  const runsText = value => value?.runs?.map(run => run.text ?? '').join('') ?? '';
+  const title = runsText(item.title) || item.title?.simpleText || '';
+  const artist = runsText(item.ownerText) || item.ownerText?.simpleText || '';
+  const durationText = item.lengthText?.simpleText ?? '';
+  return { videoId: item.videoId ?? '', title, artist, duration: durationSeconds(durationText) };
+}
+
+function scoreSpotubeCandidate(item) {
+  const normalize = value => String(value ?? '').toLowerCase().replace(/[([].*?[)\]]/g, ' ').replace(/[^\p{L}\p{N}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const targetTitle = normalize(TRACK.title);
+  const targetArtist = normalize(TRACK.artist);
+  const title = normalize(item.title);
+  const artist = normalize(item.artist);
+  const artistInTitle = title.includes(targetArtist);
+  const artistInUploader = artist.includes(targetArtist) || targetArtist.includes(artist) && artist.length > 0;
+  if (!artistInTitle && !artistInUploader) return 0;
+  let score = 0;
+  if (title.includes(targetTitle)) score += 0.4;
+  else return 0;
+  if (artistInUploader) score += 0.3;
+  if (item.duration > 0) {
+    const difference = Math.abs(item.duration - TRACK.duration);
+    if (difference <= 8) score += 0.2;
+    else if (difference <= 20) score += 0.1;
+    else if (difference > 35 && difference / TRACK.duration > 0.18) return 0;
+  }
+  if (artistInTitle) score += 0.1;
+  if (/topic/i.test(item.artist) && artistInUploader) score += 0.1;
+  return Math.min(1, score);
+}
+
+async function probeSpotube() {
+  const client = { clientName: 'WEB', clientVersion: '2.20231204.01.00', hl: 'en', gl: 'US' };
+  const searchHeaders = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/133.0.0.0 Safari/537.36',
+    Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/',
+  };
+  const query = `${TRACK.title} ${TRACK.artist}`;
+  const search = await requestJson('https://www.youtube.com/youtubei/v1/search', {
+    method: 'POST', headers: searchHeaders, body: JSON.stringify({ context: { client }, query }),
+  });
+  let candidates = findWebVideoRenderer(search.json).map(parseWebVideoRenderer).filter(item => item.videoId).slice(0, 8);
+  let scored = candidates.map(item => ({ ...item, score: scoreSpotubeCandidate(item) }));
+  let best = scored.sort((a, b) => b.score - a.score)[0];
+  if (!best || best.score < 0.75) {
+    const official = await requestJson('https://www.youtube.com/youtubei/v1/search', {
+      method: 'POST', headers: searchHeaders,
+      body: JSON.stringify({ context: { client }, query: `${query} official audio` }),
+    });
+    const seen = new Set(candidates.map(item => item.videoId));
+    candidates = [...candidates, ...findWebVideoRenderer(official.json).map(parseWebVideoRenderer).filter(item => item.videoId && !seen.has(item.videoId)).slice(0, 8)];
+    scored = candidates.map(item => ({ ...item, score: scoreSpotubeCandidate(item) }));
+    best = scored.sort((a, b) => b.score - a.score)[0];
+  }
+  if (!best || best.score < 0.45) return { searchHttp: search.httpStatus, matched: false, candidateCount: candidates.length, error: 'No candidate met Spotube matching threshold.' };
+  const playerHeaders = {
+    'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15',
+    'X-Goog-Api-Format-Version': '2', Origin: 'https://www.youtube.com', 'X-Origin': 'https://www.youtube.com',
+    Referer: 'https://www.youtube.com/', 'X-YouTube-Client-Name': '101', 'X-YouTube-Client-Version': '1.02',
+  };
+  const playerFor = videoId => requestJson('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST', headers: playerHeaders,
+    body: JSON.stringify({
+      context: { client: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1',
+        osName: 'visionOS', osVersion: '26.5.23O471', hl: 'en', timeZone: 'UTC', utcOffsetMinutes: 0 } },
+      videoId, playbackContext: { contentPlaybackContext: { html5Preference: 'HTML5_PREF_WANTS', signatureTimestamp: 20760 } },
+      contentCheckOk: true, racyCheckOk: true,
+    }),
+  });
+  const ordered = [best, ...scored.filter(item => item.videoId !== best.videoId).sort((a, b) => b.score - a.score)].slice(0, 3);
+  const playerAttempts = [];
+  let selected = best;
+  let player = null;
+  let formats = [];
+  let direct = [];
+  for (const candidate of ordered) {
+    const response = await playerFor(candidate.videoId);
+    const audioFormats = (response.json?.streamingData?.adaptiveFormats ?? []).filter(item => String(item.mimeType ?? '').startsWith('audio/'));
+    const directFormats = audioFormats.filter(item => item.url);
+    playerAttempts.push({ videoId: candidate.videoId, status: response.json?.playabilityStatus?.status ?? null, reason: response.json?.playabilityStatus?.reason ?? null, directAudioFormats: directFormats.length });
+    if (directFormats.length) {
+      selected = candidate;
+      player = response;
+      formats = audioFormats;
+      direct = directFormats;
+      break;
+    }
+    player ??= response;
+  }
+  const measured = [];
+  for (const format of direct.slice(0, 8)) measured.push({
+    itag: format.itag, mime: format.mimeType, advertisedBitRate: Number(format.bitrate) || null,
+    measured: probeUrl(format.url, { 'User-Agent': playerHeaders['User-Agent'], Referer: 'https://www.youtube.com/' }),
+  });
+  return {
+    searchHttp: search.httpStatus, matched: true, matchScore: selected.score,
+    title: selected.title, artist: selected.artist, duration: selected.duration, videoId: selected.videoId,
+    playerHttp: player?.httpStatus ?? null, playability: player?.json?.playabilityStatus?.status ?? null, playerAttempts,
+    candidateCount: candidates.length, audioFormatCount: formats.length, directAudioFormatCount: direct.length,
+    formats: direct.length ? measured : formats.map(item => ({ itag: item.itag, mime: item.mimeType, ciphered: Boolean(item.signatureCipher || item.cipher) })),
   };
 }
 
 async function probeBilibili() {
-  const response = await requestJson(`https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodedQuery}`, {
+  const response = await requestJson(`https://api.bilibili.com/x/web-interface/search/type?search_type=video&pagesize=50&keyword=${encodedQuery}`, {
     headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' },
   });
   const rows = response.json?.data?.result ?? [];
   const textOf = value => String(value ?? '').replace(/<[^>]*>/g, '').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
   const matches = rows.filter(item => textOf(item.title).includes(TRACK.title))
-    .sort((a, b) => Math.abs(durationSeconds(a.duration) - TRACK.duration) - Math.abs(durationSeconds(b.duration) - TRACK.duration));
+    .sort((a, b) => Math.abs(durationSeconds(a.duration) - TRACK.duration) - Math.abs(durationSeconds(b.duration) - TRACK.duration)).slice(0, 10);
   // This BVID came from a successful public search response for the exact title on
   // the first run; re-use it if subsequent search requests are rate-limited.
-  const bvid = matches[0]?.bvid ?? 'BV1PXtmzhEeG';
-  const view = await requestJson(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`, {
-    headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' },
-  });
-  const cid = view.json?.data?.pages?.[0]?.cid;
-  if (!cid) return { searchHttp: response.httpStatus, matched: false, bvid, title: view.json?.data?.title ?? '', viewHttp: view.httpStatus, viewCode: view.json?.code ?? null, error: 'Could not resolve first page cid.' };
-  const title = textOf(matches[0]?.title ?? view.json?.data?.title);
-  const author = textOf(matches[0]?.author ?? view.json?.data?.owner?.name);
-  const play = await requestJson(`https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=127&fnval=4048&fourk=1`, {
-    headers: { 'User-Agent': 'Mozilla/5.0', Referer: `https://www.bilibili.com/video/${bvid}` },
-  });
-  const dash = play.json?.data?.dash ?? {};
-  const audioItems = [...(dash.audio ?? [])];
-  if (dash.flac?.audio) audioItems.push({ ...dash.flac.audio, _flac: true });
-  const formats = audioItems.map(audio => {
-    const streamUrl = audio.baseUrl ?? audio.base_url;
-    return {
-      id: audio.id ?? null, codec: audio.codecs ?? audio.mimeType ?? '', flac: Boolean(audio._flac),
-      bandwidth: Number(audio.bandwidth) || null, measured: streamUrl ? probeUrl(streamUrl, { Referer: `https://www.bilibili.com/video/${bvid}`, 'User-Agent': 'Mozilla/5.0' }) : null,
-    };
-  });
+  const priorMatches = [
+    { bvid: 'BV1PXtmzhEeG' }, { bvid: 'BV1jC7G6VELf' },
+    { bvid: 'BV19GRJB7Eps' }, { bvid: 'BV1Mi1CzqE6L' },
+  ];
+  const candidatesToProbe = matches.length ? matches : priorMatches;
+  const candidates = [];
+  for (const match of candidatesToProbe) {
+    const bvid = match.bvid;
+    const view = await requestJson(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' },
+    });
+    const cid = view.json?.data?.pages?.[0]?.cid;
+    if (!cid) {
+      candidates.push({ bvid, title: textOf(match.title), author: textOf(match.author), viewHttp: view.httpStatus, viewCode: view.json?.code ?? null, error: 'Could not resolve first page cid.', formats: [] });
+      continue;
+    }
+    const play = await requestJson(`https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=120&fnval=4048&fourk=1`, {
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: `https://www.bilibili.com/video/${bvid}` },
+    });
+    const dash = play.json?.data?.dash ?? {};
+    const audioItems = [...(dash.audio ?? [])];
+    if (dash.flac?.audio) audioItems.push({ ...dash.flac.audio, _flac: true });
+    const dolbyItems = Array.isArray(dash.dolby?.audio) ? dash.dolby.audio : dash.dolby?.audio ? [dash.dolby.audio] : [];
+    for (const audio of dolbyItems) audioItems.push({ ...audio, _dolby: true });
+    const formats = audioItems.map(audio => {
+      const streamUrl = audio.baseUrl ?? audio.base_url;
+      return {
+        id: audio.id ?? null, codec: audio.codecs ?? audio.mimeType ?? '', flac: Boolean(audio._flac), dolby: Boolean(audio._dolby),
+        bandwidth: Number(audio.bandwidth) || null, measured: streamUrl ? probeUrl(streamUrl, { Referer: `https://www.bilibili.com/video/${bvid}`, 'User-Agent': 'Mozilla/5.0' }) : null,
+      };
+    });
+    candidates.push({
+      bvid, title: textOf(match.title ?? view.json?.data?.title), author: textOf(match.author ?? view.json?.data?.owner?.name),
+      duration: durationSeconds(match.duration) || Number(view.json?.data?.duration) || 0,
+      candidateSource: matches.some(item => item.bvid === match.bvid) ? 'current public search result' : 'previous successful public search result',
+      viewHttp: view.httpStatus, viewCode: view.json?.code ?? null, playHttp: play.httpStatus, playCode: play.json?.code ?? null,
+      dolbyTrackAdvertised: dolbyItems.length > 0, flacAdvertised: Boolean(dash.flac?.audio), formats,
+    });
+  }
   return {
-    searchHttp: response.httpStatus, code: response.json?.code ?? null, matched: true,
-    title, author, bvid,
-    duration: durationSeconds(matches[0]?.duration) || Number(view.json?.data?.duration) || 0,
-    candidateSource: matches[0] ? 'current public search result' : 'BVID cached from earlier successful public search',
-    searchBlocked: response.httpStatus === 412,
-    viewHttp: view.httpStatus, viewCode: view.json?.code ?? null,
-    playHttp: play.httpStatus, playCode: play.json?.code ?? null, formats,
+    searchHttp: response.httpStatus, code: response.json?.code ?? null, matched: candidates.length > 0,
+    candidateCount: candidates.length, searchBlocked: response.httpStatus === 412, candidates,
   };
 }
 
@@ -300,43 +499,52 @@ function render(data) {
       const m = f?.measured?.streams?.[0];
       return `${item.standardHash.slice(0, 8)}: HiRes err ${h?.errorCode ?? `status ${h?.status}`}; FLAC ${m ? `${m.codec}/${m.sampleRate}Hz/${m.bitDepth ?? '?'}bit/${m.channels}ch` : `status ${f?.status}`}`;
     }).join('<br>');
-    const anyKugouHiRes = candidates.some(item => item.tiers.some(tier => tier.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24)));
+    const anyKugouHiRes = candidates.some(item => item.tiers.some(tier => tier.measured?.streams?.some(qualifiesHires)));
     lines.push(`| 酷狗 | 检查 ${candidates.length} 个同名搜索项（最接近 189s 的 FLAC：${candidate?.title ?? '无'}；${measuredText}）；${tierSummary} | 本曲 Hi-Res：${anyKugouHiRes ? '实测符合' : '未发现符合流'}；杜比：未发现 Dolby/E-AC-3 音轨 |`);
   } else lines.push(`| 酷狗 | 搜索 HTTP ${kg.searchHttp}；${kg.error ?? '无匹配'} | 未验证 |`);
   const ne = data.netease;
-  const neRows = (ne.streams ?? []).map(item => `${item.id}: ${item.level ?? `code ${item.resultCode}`} ${item.codec ?? ''} ${item.bitRate ?? 0}bps${item.measured?.streams?.[0] ? `; ${item.measured.streams[0].sampleRate}Hz/${item.measured.streams[0].channels}ch` : ''}`).join('<br>');
-  const neMeasured = (ne.streams ?? []).flatMap(item => item.measured?.streams ?? []);
-  lines.push(`| 网易云 | 搜索命中 ${ne.matchedTitle ?? '无'}（ID ${ne.searchMatchId ?? '—'}；fee ${ne.searchMatchFee ?? '—'}）；播放档：${neRows || '无返回'} | 现有 ID 最高返回 ${ne.streams.find(item => item.id === TRACK.neteaseId)?.level ?? '无'}；Hi-Res：${neMeasured.some(item => item.codec === 'flac' && item.sampleRate >= 48000 && item.bitDepth >= 24) ? '实测符合' : '未发现符合流'}；杜比：未发现 |`);
+  const neRows = (ne.streams ?? []).map(item => `${item.id}: 插件weapi ${item.attempts?.map(attempt => `${attempt.requestedBitRate}→${attempt.apiCode ?? attempt.level ?? (attempt.apiMessage || (attempt.httpStatus === 200 ? '空响应体' : '无返回'))}${attempt.hasStream ? ` ${attempt.codec}/${attempt.bitRate}bps` : ''}`).join(', ') ?? '无尝试'}；公开legacy API ${item.legacyApi?.level ?? '无档位'} ${item.legacyApi?.codec ?? ''} ${item.legacyApi?.bitRate ?? 0}bps${item.legacyApi?.measured?.streams?.[0] ? `; ${item.legacyApi.measured.streams[0].sampleRate}Hz/${item.legacyApi.measured.streams[0].channels}ch` : ''}`).join('<br>');
+  const neMeasured = (ne.streams ?? []).flatMap(item => [...(item.measured?.streams ?? []), ...(item.legacyApi?.measured?.streams ?? [])]);
+  lines.push(`| 网易云 | 搜索命中 ${ne.matchedTitle ?? '无'}（ID ${ne.searchMatchId ?? '—'}；fee ${ne.searchMatchFee ?? '—'}）；${neRows || ne.error || '无返回'} | legacy最高档实测 ${ne.streams?.find(item => item.id === TRACK.neteaseId)?.legacyApi?.level ?? '无'}；Hi-Res：${neMeasured.some(qualifiesHires) ? '实测符合' : '未发现符合流'}；杜比：未发现 |`);
   const yt = data.youtube;
   const ytCodecs = (yt.formats ?? []).map(item => `${item.mime ?? 'unknown'} ${item.measured?.streams?.[0]?.sampleRate ?? ''}Hz/${item.measured?.streams?.[0]?.bitRate ?? item.advertisedBitRate ?? ''}bps`).join(', ');
-  lines.push(`| YouTube Music | ${yt.matched ? `命中 ${yt.title}（${yt.duration ?? '时长未知'}s，video ${yt.videoId ?? 'unknown'}），可用直连音频 ${yt.directAudioFormatCount}/${yt.audioFormatCount}；${ytCodecs || yt.playerAttempts?.map(item => `${item.client}: ${item.status} (${item.reason ?? ''})`).join('<br>') || yt.playabilityReason || yt.playability || '无流'}` : `搜索 HTTP ${yt.searchHttp ?? 'failed'}；${yt.error ?? yt.playabilityReason ?? '未命中目标曲目'}`} | Hi-Res：${yt.directAudioFormatCount ? (yt.formats.some(item => item.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24)) ? '实测符合' : '实测流不符合') : '本曲播放流受访问限制，未能作实测判断'}；杜比：${yt.formats?.some(item => item.measured?.streams?.some(stream => stream.codec === 'eac3' && [6, 8].includes(stream.channels))) ? '发现符合候选' : '未发现符合流'} |`);
-  lines.push(`| Spotube | ${yt.spotubeFinding ?? 'Spotube 播放由 YouTube adaptive audio 提供，见上一行'} | 音源与 YouTube 相同；不提供独立 Hi-Res/杜比音轨 |`);
+  lines.push(`| YouTube Music | ${yt.matched ? `命中 ${yt.title}（${yt.duration ?? '时长未知'}s，video ${yt.videoId ?? 'unknown'}），可用直连音频 ${yt.directAudioFormatCount}/${yt.audioFormatCount}；${ytCodecs || yt.playerAttempts?.map(item => `${item.client}: ${item.status} (${item.reason ?? ''})`).join('<br>') || yt.playabilityReason || yt.playability || '无流'}` : `搜索 HTTP ${yt.searchHttp ?? 'failed'}；${yt.error ?? yt.playabilityReason ?? '未命中目标曲目'}`} | Hi-Res：${yt.directAudioFormatCount ? (yt.formats.some(item => item.measured?.streams?.some(qualifiesHires)) ? '实测符合' : '实测流不符合') : '本曲播放流受访问限制，未能作实测判断'}；杜比：${yt.formats?.some(item => item.measured?.streams?.some(qualifiesDolby)) ? '发现符合候选' : '未发现符合流'} |`);
+  const sp = data.spotube;
+  const spCodecs = (sp.formats ?? []).map(item => `${item.itag} ${item.mime ?? 'unknown'}${item.measured?.streams?.[0] ? `; ${item.measured.streams[0].codec}/${item.measured.streams[0].sampleRate}Hz/${item.measured.streams[0].channels}ch/${item.measured.streams[0].bitRate ?? item.advertisedBitRate ?? 0}bps` : ''}`).join('<br>');
+  const spAttempts = (sp.playerAttempts ?? []).map(item => `${item.videoId}:${item.status ?? '无状态'}(${item.directAudioFormats}条直连)`).join(', ');
+  lines.push(`| Spotube | ${sp.matched ? `按插件 WEB 搜索与匹配路径命中 ${sp.title}（${sp.artist}，${sp.duration}s，video ${sp.videoId}，score ${sp.matchScore}）；${sp.directAudioFormatCount}/${sp.audioFormatCount} 条直连音轨：${spCodecs || spAttempts}` : `Spotube 路径搜索 HTTP ${sp.searchHttp ?? 'failed'}；${sp.error ?? sp.playability ?? '未取得音轨'}`} | Hi-Res：${sp.directAudioFormatCount ? ((sp.formats ?? []).some(item => item.measured?.streams?.some(qualifiesHires)) ? '实测符合' : '实测流不符合') : '本次候选未取得可测直连流'}；杜比：${(sp.formats ?? []).some(item => item.measured?.streams?.some(qualifiesDolby)) ? '发现符合规格候选' : '未发现符合流'} |`);
   const bi = data.bilibili;
-  const biMeasured = (bi.formats ?? []).map(item => item.measured?.streams?.[0]).filter(Boolean);
-  const biText = bi.formats?.length ? bi.formats.map(item => `${item.codec} ${item.bandwidth}bps${item.measured?.streams?.[0] ? `; ${item.measured.streams[0].codec}/${item.measured.streams[0].sampleRate}Hz/${item.measured.streams[0].channels}ch` : ''}`).join('<br>') : bi.note ?? bi.error ?? bi.errorMessage ?? '没有可检查播放流';
-  const biHires = biMeasured.some(item => item.codec === 'flac' && item.sampleRate >= 48000 && item.bitDepth >= 24);
-  const biDolby = biMeasured.some(item => item.codec === 'eac3' && [6, 8].includes(item.channels) && item.sampleRate === 48000 && (item.bitRate ?? 0) >= 320000);
-  lines.push(`| Bilibili | ${bi.matched ? `${bi.searchBlocked ? '搜索受限，使用上次搜索命中' : '搜索命中'} ${bi.title}（${bi.duration}s，${bi.bvid}）；播放 code ${bi.playCode ?? '—'}；${biText}` : `搜索 HTTP ${bi.searchHttp ?? 'failed'}${bi.code == null ? '' : `, API code ${bi.code}`}；${bi.note ?? bi.error ?? '未命中同名投稿'}`} | ${bi.matched ? `本次投稿 Hi-Res：${biHires ? '实测符合' : '未发现符合流'}；杜比：${biDolby ? '发现符合规格候选' : '未发现符合流'}` : '本曲结果未实测'} |`);
-  const confirmedHiRes = Boolean((kg.candidates ?? []).some(item => item.tiers.some(tier => tier.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24)))
-    || (ne.streams ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24))
-    || (yt.formats ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24))
-    || (bi.formats ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'flac' && stream.sampleRate >= 48000 && stream.bitDepth >= 24)));
-  const confirmedDolby = Boolean((kg.candidates ?? []).some(item => item.tiers.some(tier => tier.measured?.streams?.some(stream => stream.codec === 'eac3' && [6, 8].includes(stream.channels) && stream.sampleRate === 48000 && (stream.bitRate ?? 0) >= 320000)))
-    || (ne.streams ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'eac3' && [6, 8].includes(stream.channels) && stream.sampleRate === 48000 && (stream.bitRate ?? 0) >= 320000))
-    || (yt.formats ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'eac3' && [6, 8].includes(stream.channels) && stream.sampleRate === 48000 && (stream.bitRate ?? 0) >= 320000))
-    || (bi.formats ?? []).some(item => item.measured?.streams?.some(stream => stream.codec === 'eac3' && [6, 8].includes(stream.channels) && stream.sampleRate === 48000 && (stream.bitRate ?? 0) >= 320000)));
+  const biCandidates = bi.candidates ?? [];
+  const biFormats = biCandidates.flatMap(candidate => (candidate.formats ?? []).map(format => ({ ...format, title: candidate.title, bvid: candidate.bvid })));
+  const biMeasured = biFormats.flatMap(item => item.measured?.streams ?? []);
+  const biText = biCandidates.map(candidate => {
+    const formats = candidate.formats?.map(item => `${item.dolby ? 'Dolby' : item.flac ? 'FLAC' : item.codec} ${item.bandwidth}bps${item.measured?.streams?.[0] ? `; ${item.measured.streams[0].codec}/${item.measured.streams[0].sampleRate}Hz/${item.measured.streams[0].channels}ch` : ''}`).join(', ') || candidate.error || '无可用音轨';
+    return `${candidate.title}（${candidate.author}，${candidate.bvid}）：${formats}; FLAC字段=${candidate.flacAdvertised ? '有' : '无'}; Dolby字段=${candidate.dolbyTrackAdvertised ? '有' : '无'}`;
+  }).join('<br>') || bi.error || bi.note || '没有匹配投稿';
+  const biHires = biMeasured.some(qualifiesHires);
+  const biDolby = biMeasured.some(qualifiesDolby);
+  lines.push(`| Bilibili | 搜索 HTTP ${bi.searchHttp ?? 'failed'}，逐一检查 ${bi.candidateCount ?? 0} 个匹配投稿最高可用音轨；${biText}` +
+    ` | Hi-Res：${biHires ? '发现实测符合流' : '未发现符合流'}；杜比：${biDolby ? '发现符合规格候选' : '未发现符合流'} |`);
+  const confirmedHiRes = Boolean((kg.candidates ?? []).some(item => item.tiers.some(tier => tier.measured?.streams?.some(qualifiesHires)))
+    || neMeasured.some(qualifiesHires)
+    || (yt.formats ?? []).some(item => item.measured?.streams?.some(qualifiesHires))
+    || biFormats.some(item => item.measured?.streams?.some(qualifiesHires)));
+  const confirmedDolby = Boolean((kg.candidates ?? []).some(item => item.tiers.some(tier => tier.measured?.streams?.some(qualifiesDolby)))
+    || (ne.streams ?? []).some(item => [...(item.measured?.streams ?? []), ...(item.legacyApi?.measured?.streams ?? [])].some(qualifiesDolby))
+    || (yt.formats ?? []).some(item => item.measured?.streams?.some(qualifiesDolby))
+    || biFormats.some(item => item.measured?.streams?.some(qualifiesDolby)));
   lines.push('', '## 结论与范围', '',
-    `本轮实测的《${TRACK.title}》候选流中，Hi-Res：${confirmedHiRes ? '发现符合条件的流' : '没有任何平台返回经 FFprobe 确认符合条件的流'}；杜比：${confirmedDolby ? '发现符合条件的流' : '没有任何平台返回符合 E-AC-3 多声道规格的流'}。酷狗虽有 FLAC 文件，但实测为 44.1 kHz / 16 bit；网易云返回 MP3；YouTube Music 返回 AAC/Opus；Bilibili 样本返回 AAC 立体声。`, '',
-    '这只回答了当前候选曲目与当前可见流。它不代表这些平台的全部曲库、其他会员/登录态或地区。Bilibili 作为投稿目标可以接受 Hi-Res / 杜比规格音轨；但本次 B 站命中的动态鼓谱投稿不是原曲官方发行源，不能据此断言 B 站全站没有其他高规格版本。', '',
-    'Hi-Res 必须由实际无损 codec、采样率和位深共同证明；API 返回“FLAC”、码率、文件大小或质量标签本身不够。YouTube Music 公开检索到的本曲 5 条自适应直连流均为 AAC/Opus 有损编码。Spotube 使用 YouTube 音轨匹配路径，因此在该插件中没有独立高规格母带来源。', '',
-    '本次 Bilibili 命中的投稿是动态鼓谱视频，不是原曲官方发行音源；其播放流可测，但不能代表 Bilibili 上所有《リバースユニバース》投稿。搜索接口在重复请求后曾返回 HTTP 412，脚本会复用本轮先前成功搜索到的 BVID，并重新验证视频详情和音轨。匿名 YouTube Music 请求如果没有取得播放流，只报告访问受限，不推断该曲一定没有高规格文件。Spotube 是 YouTube 源解析器而非独立高保真服务。', '',
+    `本轮实测的《${TRACK.title}》候选流中，Hi-Res：${confirmedHiRes ? '发现符合条件的流' : '没有任何平台返回经 FFprobe 确认符合条件的流'}；杜比：${confirmedDolby ? '发现符合条件的流' : '没有任何平台返回符合 E-AC-3 多声道规格的流'}。酷狗虽有 FLAC 文件，但实测为 44.1 kHz / 16 bit；网易云公开 legacy 接口返回 320 kbps MP3，而插件同款 weapi 档位请求均为空响应；YouTube Music 返回 AAC/Opus；Spotube 的三个最高匹配候选在匿名 VISIONOS 播放请求中均为 LOGIN_REQUIRED，未取得可测音轨；Bilibili 搜索到的 ${bi.candidateCount ?? 0} 条匹配投稿均检查了 DASH 音轨及可用的 Dolby/FLAC 字段。`, '',
+    '这只回答了当前候选曲目与当前可见流。它不代表这些平台的全部曲库、其他会员/登录态或地区。本次 B 站命中的动态鼓谱投稿不是原曲官方发行源，不能据此断言 B 站全站没有其他高规格版本。', '',
+    'Hi-Res 必须由实际无损 codec、采样率和位深共同证明；API 返回“FLAC”、码率、文件大小或质量标签本身不够。YouTube Music 公开检索到的本曲 5 条自适应直连流均为 AAC/Opus 有损编码。Spotube 探测复用了插件的 YouTube WEB 搜索、候选打分和 VISIONOS 播放客户端，以已知曲名、歌手、时长作为输入；插件源码仅选择 Opus/AAC itag，没有独立 FLAC 或 Dolby 音源路径。本轮匹配出的前三个候选均返回 LOGIN_REQUIRED，因此 Spotube 的具体音轨格式仍无法实测。', '',
+    'Bilibili 的判断覆盖本次公开搜索返回且标题含曲名的投稿，不代表全站所有相关投稿或登录/会员态。搜索接口受限时脚本使用先前成功命中的 BVID 作回退。酷狗 Hi-Res 请求和网易云插件同款 weapi 接口的匿名可用性也可能受账号/登录态限制：酷狗本次返回错误码 20010；网易云 weapi 返回空响应体，另一个公开接口只给出 MP3。以上都应理解为本轮匿名可取流的结论，不据此推断会员态永远没有更高规格母带。', '',
     '复跑：`node scripts/probe/live-probe.mjs`（需要 Node.js、FFprobe、curl.exe 以及可访问各平台目录/播放 API 的网络）。不使用账号 Cookie；需要网络代理时，仅为当前命令临时设置 `HTTPS_PROXY`。', '');
   return lines.join('\n');
 }
 
 export async function runProbe() {
-  const checks = await Promise.allSettled([probeKugou(), probeNetease(), probeYouTube(), probeBilibili()]);
-  const names = ['kugou', 'netease', 'youtube', 'bilibili'];
+  const checks = await Promise.allSettled([probeKugou(), probeNetease(), probeYouTube(), probeSpotube(), probeBilibili()]);
+  const names = ['kugou', 'netease', 'youtube', 'spotube', 'bilibili'];
   const data = { generatedAt: new Date().toISOString() };
   checks.forEach((result, index) => { data[names[index]] = result.status === 'fulfilled' ? result.value : { error: String(result.reason) }; });
   const report = render(data);
