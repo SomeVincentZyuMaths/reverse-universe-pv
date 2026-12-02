@@ -1,0 +1,44 @@
+[
+  {
+    "file": "UnboundedSans-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/maoken-fonts/unbounded-sans/935ec138e3ca2877c3b984f5eaa2113c23216b2a/fonts/UnboundedSans-Regular.ttf",
+    "sha256": "d37d10dbb85c7403b164a4565e4e2c837cbbb10005ec812a721104600fc9686d",
+    "bytes": 4260296
+  },
+  {
+    "file": "unbounded-OFL.txt",
+    "source": "https://raw.githubusercontent.com/maoken-fonts/unbounded-sans/935ec138e3ca2877c3b984f5eaa2113c23216b2a/OFL.txt",
+    "sha256": "eb01489da86293bac8dc8c6f046a4b6364991278d9c8afaafb2b7374e6d04e1a",
+    "bytes": 4572
+  },
+  {
+    "file": "glow-OFL.txt",
+    "source": "https://raw.githubusercontent.com/welai/glow-sans/81d8993ef84a1a475cc7e971d8bd2d9dd81d351c/OFL.txt",
+    "sha256": "294348a0b170240633883e62548c2d3bc76306a5571a5235b2e407e0ace3b232",
+    "bytes": 4432
+  },
+  {
+    "file": "noto-serif-OFL.txt",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/notoserifsc/OFL.txt",
+    "sha256": "5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6",
+    "bytes": 4350
+  },
+  {
+    "file": "NotoSerifSC-Variable.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/38f49ace70adb7c6cfa5953562eba3fd59a01cb7/ofl/notoserifsc/NotoSerifSC%5Bwght%5D.ttf",
+    "sha256": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9",
+    "bytes": 25125512
+  },
+  {
+    "file": "GlowSansSC-Normal-Bold.otf",
+    "source": "https://github.com/welai/glow-sans/releases/download/v0.93/GlowSansSC-Normal-v0.93.zip",
+    "sha256": "b8381b3457bfb612e57e19517d000a169686485f57f4f9504cda59b28b4c590a",
+    "bytes": 9148860,
+    "archive": {
+      "api": "https://api.github.com/repos/welai/glow-sans/releases/assets/44434312",
+      "member": "GlowSansSC-Normal-Bold.otf",
+      "sha256": "aa2e1fdb20337113a1d2670b695bfee83910eefa2e48f51c704e5f4a9f8ec9f1",
+      "bytes": 67419594
+    }
+  }
+]
