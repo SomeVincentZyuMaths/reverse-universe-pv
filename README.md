@@ -29,13 +29,16 @@ node scripts/render.mjs v2 film
 
 `setup` 从[网易云音乐](https://music.163.com/song?id=502455386)获取指定录音及三轨 LRC，由切分和毫秒数据重建 `pv/cues.json`，再按清单下载字体。已有素材只校验，不重复下载；已有文件或上游内容的 SHA-256 不符时会报出文件名和两个哈希。网络不可用时，也可以将相同版本的素材放在清单指定的位置，再运行 `setup`。素材、工具和 Pillow 就绪后可离线渲染。改卡点的方法见[时间轴说明](docs/timing.md)。
 
+运行 `node scripts/subtitles.mjs` 可从同一份卡点生成 `subtitles/` 下的中文、日文、罗马音及日文+罗马音 SRT。SRT 和生成脚本都纳入 Git；GitHub Linguist 原生识别 `.srt` 为 SubRip Text，仓库属性会将其计入语言统计。
+
 在根目录运行 `node scripts/verify-exports.mjs export`，可将本地三件 v2 成品与发布附件的 SHA-256 比较。加 `--reference DIR` 可指定原版 `export/` 或下载的 Release 附件目录；对于哈希不一致的 MP4，脚本会另比 AAC 压缩数据、分辨率、帧数及全部解码画面的 PSNR。[公开克隆实测](docs/reproducibility.md)：封面逐字节一致，两份视频音轨完全一致，重渲染画面存在细微像素差异；Release 保留制作时的原件。
 
 | 路径 | 内容 |
 | --- | --- |
 | [pv/](pv/) / [pv-v2/](pv-v2/) | 两版 C++ / HLSL 渲染器、字体来源与授权、成片验证报告 |
 | [pv/timing.json](pv/timing.json) | 歌词分段、字音毫秒、翻译映射、节拍和强度包络；不含三轨歌词全文 |
-| [scripts/](scripts/) | 下载音乐、LRC 和字体；重建时间轴；渲染正片、预览及封面 |
+| [scripts/](scripts/) | 下载音乐、LRC 和字体；重建时间轴、SRT 字幕；渲染正片、预览及封面 |
+| [subtitles/](subtitles/) | v2 中文、日文、罗马音和双语 SRT 字幕 |
 | `music/`、`lyric/*.lrc`、`pv/cues.json`、字体二进制、`export/` | 由本地准备或渲染产生，不进入 Git；成片放在 Release |
 
 原曲《リバースユニバース》：作词、作曲 **ナユタン星人**，演唱 **初音ミク**。网易云中文翻译：**蛇骑士**，歌词贡献：**倒转的钟表**（[来源记录](lyric/credits.json)）。字体的 OFL 声明、固定来源和散列分别在 [v1 清单](pv/fonts/manifest.json) 与 [v2 清单](pv-v2/fonts/manifest.json)。
